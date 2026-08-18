@@ -211,6 +211,7 @@
     </style>
 </head>
 <body>
+    <audio id="backgroundMusic" preload="auto" autoplay loop playsinline src="/data/music/music-game.mp3"></audio>
 
     <div id="facePassedPopup" class="face-passed-popup"><div class="popup-text">FACE PASSED</div></div>
     <div id="winnerPopup" class="winner-popup hidden"><div class="winner-text" id="winnerText">DRAW</div></div>
@@ -272,7 +273,7 @@
                         </div>
                         <div class="controls-home">
                             <button class="btn btn-play" id="btnPlay">▶ PLAY</button>
-                            <button class="btn btn-reset hidden" id="btnReset">⟳ Reset</button>
+                            <button class="btn btn-reset hidden" id="btnReset">Proceed</button>
                         </div>
                     </div>
                 </div>
@@ -295,9 +296,9 @@
                     <div class="data-table-container">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                             <h2 style="font-family:'Orbitron'; font-size:1.4rem;">Match History</h2>
-                            <button class="btn-load-data" id="btnLoadHistory">📥 Refresh Data</button>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-load-data" id="btnLoadHistory">Refresh</button><button class="btn-load-data" id="btnDownloadHistory">⬇ Download CSV</button></div>
                         </div>
-                        <div id="historyTableWrapper">No data loaded yet.</div>
+                        <div id="historyTableWrapper">No completed games recorded yet.</div>
                     </div>
                 </div>
 
@@ -305,10 +306,10 @@
                 <div id="view-leaderboard" class="view">
                     <div class="data-table-container">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                            <h2 style="font-family:'Orbitron'; font-size:1.4rem;">🏆 All-Time Leaderboard</h2>
-                            <button class="btn-load-data" id="btnLoadLeaderboard">🔄 Refresh</button>
+                            <h2 style="font-family:'Orbitron'; font-size:1.4rem;">🏆 All Time Leaderboard</h2>
+                            <div style="display:flex;gap:8px;align-items:center;"><select id="leaderboardLevelSelect" class="settings-select"><option value="1">SENIOR</option><option value="2">JUNIOR</option><option value="3">INFANT</option></select><button class="btn-load-data" id="btnLoadLeaderboard">🔄 Refresh</button></div>
                         </div>
-                        <div id="leaderboardTableWrapper">No data loaded yet.</div>
+                        <div id="leaderboardTableWrapper">No completed games recorded yet.</div>
                     </div>
                 </div>
 
@@ -404,10 +405,13 @@
             const volumeSlider = document.getElementById('volumeSlider');
             const volumeDisplay = document.getElementById('volumeDisplay');
             const levelSelect = document.getElementById('levelSelect');
+            const backgroundMusic = document.getElementById('backgroundMusic');
 
             // History / Leaderboard
             const btnLoadHistory = document.getElementById('btnLoadHistory');
             const btnLoadLeaderboard = document.getElementById('btnLoadLeaderboard');
+            const btnDownloadHistory = document.getElementById('btnDownloadHistory');
+            const leaderboardLevelSelect = document.getElementById('leaderboardLevelSelect');
             const historyWrapper = document.getElementById('historyTableWrapper');
             const leaderboardWrapper = document.getElementById('leaderboardTableWrapper');
             
@@ -436,6 +440,9 @@
                 item.addEventListener('click', function() {
                     const targetView = this.dataset.view;
                     activateView(targetView);
+                    if (targetView === 'history' || targetView === 'leaderboard') {
+                        send({ type: 'DOWNLOAD_RESULTS', purpose: 'view' });
+                    }
                 });
             });
 
@@ -453,6 +460,43 @@
                 } catch(e) {}
             }
 
+            let allMatchRecords = [];
+            let pendingCSVDownload = false;
+
+            function syncMusicUI() {
+                backgroundMusic.volume = Math.max(0, Math.min(1, volumePercent / 100));
+                if (isMusicMuted || volumePercent <= 0) {
+                    backgroundMusic.pause();
+                    return;
+                }
+                const promise = backgroundMusic.play();
+                if (promise && promise.catch) promise.catch(() => {});
+            }
+
+            function startBackgroundMusic() {
+                if (isMusicMuted || volumePercent <= 0) return;
+                backgroundMusic.autoplay = true;
+                backgroundMusic.muted = false;
+                backgroundMusic.volume = Math.max(0, Math.min(1, volumePercent / 100));
+                const p = backgroundMusic.play();
+                if (p && p.catch) p.catch(() => {
+                    // Unmuted autoplay may be blocked by browser policy.
+                    // The first user interaction retries playback.
+                });
+            }
+
+            function downloadCSV(csv) {
+                const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'SMART_AEROMAZE_Match_History.csv';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
             // ─── WEBSOCKET ───
             function connectWebSocket() {
                 try { ws = new WebSocket(wsUrl); } catch(e) { scheduleReconnect(); return; }
@@ -467,6 +511,7 @@
                         handleMessage(msg);
                     } catch(err) {
                         if (typeof e.data === 'string' && e.data.startsWith('Match ID,')) {
+                            if (pendingCSVDownload) { downloadCSV(e.data); pendingCSVDownload = false; }
                             parseCSVData(e.data);
                         }
                     }
@@ -531,9 +576,12 @@
                 const canPlay = s.phase === 'ready' || s.phase === 'idle';
 
                 if (isDone) {
-                    btnPlay.textContent = '▶ RESTART'; btnPlay.disabled = false;
-                    btnReset.classList.remove('hidden'); btnReset.textContent = '⟳ Reset';
+                    // A completed player hands the dashboard to the next player.
+                    // PROCEED returns to registration instead of restarting the same game.
+                    btnPlay.classList.add('hidden'); btnPlay.disabled = true;
+                    btnReset.classList.remove('hidden'); btnReset.textContent = '▶ PROCEED';
                 } else if (isPlaying) {
+                    btnPlay.classList.remove('hidden');
                     btnPlay.textContent = '⏸ PAUSE'; btnPlay.disabled = false; btnReset.classList.add('hidden');
                 } else if (isPaused) {
                     btnPlay.textContent = '▶ RESUME'; btnPlay.disabled = false;
@@ -560,6 +608,11 @@
                             break;
                         case 'match_end':
                             if (msg.winner) gameState.winner = msg.winner;
+                            // saveMatchResult() runs before match_end is broadcast.
+                            // Refresh immediately and once more shortly after to
+                            // make the new result visible without a manual refresh.
+                            send({ type: 'DOWNLOAD_RESULTS', purpose: 'view' });
+                            setTimeout(() => send({ type: 'DOWNLOAD_RESULTS', purpose: 'view' }), 250);
                             playFallbackTone(600, 400);
                             if(winTimeout) clearTimeout(winTimeout);
                             if(msg.winner === 'draw' || msg.winner === 'TIME\'S UP') winnerText.textContent = 'TIME\'S UP';
@@ -568,7 +621,13 @@
                             winTimeout = setTimeout(() => { winnerPopup.classList.add('hidden'); }, 10000);
                             break;
                         case 'match_start': playFallbackTone(880, 200); break;
-                        case 'reset': resetGameUI(); break;
+                        case 'results_updated':
+                            send({ type: 'DOWNLOAD_RESULTS', purpose: 'view' });
+                            break;
+                        case 'next_player':
+                        case 'reset':
+                            resetGameUI();
+                            break;
                         case 'login_success':
                             // Force "ready" state and unlock Play button immediately
                             gameState.phase = 'ready';
@@ -606,6 +665,7 @@
                     toggleSfxBtn.className = isSfxMuted ? 'settings-toggle-btn unmuted' : 'settings-toggle-btn muted';
                     volumeSlider.value = volumePercent;
                     volumeDisplay.textContent = volumePercent + '%';
+                    syncMusicUI();
                     updateUI();
                 }
             }
@@ -634,39 +694,54 @@
                 updateUI();
             }
 
-            // ─── CSV PARSING ───
+            // ─── CSV PARSING / HISTORY / LEADERBOARD ───
+            function parseCSVLine(line) {
+                const values = []; let value = ''; let quoted = false;
+                for (let i=0; i<line.length; i++) {
+                    const ch=line[i];
+                    if (ch === '"') {
+                        if (quoted && line[i+1] === '"') { value += '"'; i++; }
+                        else quoted = !quoted;
+                    } else if (ch === ',' && !quoted) { values.push(value); value=''; }
+                    else value += ch;
+                }
+                values.push(value); return values;
+            }
+
             function parseCSVData(csv) {
-                const lines = csv.trim().split('\n');
-                if(lines.length < 2) return;
-                const headers = lines[0].split(',');
-                const data = lines.slice(1).map(line => {
-                    const vals = line.split(',');
-                    let obj = {};
-                    headers.forEach((h,i) => obj[h.trim()] = vals[i] || '');
-                    return obj;
+                if (!csv || !csv.trim() || csv.startsWith('No CSV records')) { allMatchRecords=[]; renderHistory(); renderLeaderboard(); return; }
+                const lines=csv.trim().split(/\r?\n/).filter(Boolean);
+                if (lines.length < 2) { allMatchRecords=[]; renderHistory(); renderLeaderboard(); return; }
+                const headers=parseCSVLine(lines[0]);
+                allMatchRecords=lines.slice(1).map(line=>{ const vals=parseCSVLine(line), obj={}; headers.forEach((h,i)=>obj[h.trim()]=(vals[i]??'').trim()); return obj; }).filter(r=>r.Player);
+                renderHistory(); renderLeaderboard();
+            }
+
+            function renderHistory() {
+                if (!allMatchRecords.length) { historyWrapper.innerHTML='<p style="color:rgba(255,255,255,0.5);">No completed games recorded yet.</p>'; return; }
+                let html='<table><thead><tr><th>Match</th><th>Player</th><th>Level</th><th>Points</th><th>Faces Passed</th><th>Time Taken</th><th>Winner</th></tr></thead><tbody>';
+                [...allMatchRecords].reverse().forEach(r=>{
+                    const level=r['Level Name']||r['Level']||'—';
+                    html+=`<tr><td>${r['Match ID']||'—'}</td><td>${r.Player||'—'}</td><td>${level}</td><td>${r.Points||'0'}</td><td>${r['Total Faces Passed']||'0'}</td><td>${r['Duration(sec)']||'0'}s</td><td>${r.Winner||'—'}</td></tr>`;
                 });
-                let html = `<table><thead><tr><th>Match</th><th>Player</th><th>Points</th><th>Faces</th><th>Winner</th><th>Duration</th></tr></thead><tbody>`;
-                data.reverse().forEach(row => {
-                    html += `<tr><td>${row['Match ID']}</td><td>${row['Player']}</td><td style="color:#0B6EFF;font-weight:700;">${row['Points']}</td><td style="color:#FFD700;">${row['Total Faces Passed']}</td><td style="font-weight:700;">${row['Winner']}</td><td>${row['Duration(sec)']}s</td></tr>`;
+                html+='</tbody></table>'; historyWrapper.innerHTML=html;
+            }
+
+            function renderLeaderboard() {
+                const selected=String(leaderboardLevelSelect.value);
+                const name=levelLabels[Number(selected)]||selected;
+                const records=allMatchRecords.filter(r=>String(r.Level||'').trim()===selected || String(r['Level Name']||'').trim().toUpperCase()===name.toUpperCase());
+                if (!records.length) { leaderboardWrapper.innerHTML=`<p style="color:rgba(255,255,255,0.5);">No completed ${name} games recorded yet.</p>`; return; }
+                const best=new Map();
+                records.forEach(r=>{
+                    const player=r.Player||'Unknown', faces=parseInt(r['Total Faces Passed'])||0, points=parseInt(r.Points)||0, duration=parseInt(r['Duration(sec)'])||0;
+                    const old=best.get(player);
+                    if(!old || faces>old.faces || (faces===old.faces && points>old.points) || (faces===old.faces && points===old.points && duration<old.duration)) best.set(player,{player,faces,points,duration});
                 });
-                html += `</tbody></table>`;
-                historyWrapper.innerHTML = html;
-                
-                let ptsMap = {};
-                data.forEach(r => { 
-                    let p = r['Player']; 
-                    let pts = parseInt(r['Points'])||0; 
-                    ptsMap[p] = (ptsMap[p]||0) + pts; 
-                });
-                let sorted = Object.entries(ptsMap).sort((a,b) => b[1] - a[1]);
-                if(sorted.length === 0) { leaderboardWrapper.innerHTML = '<p style="color:rgba(255,255,255,0.5);">No data available.</p>'; return; }
-                let lbHtml = `<table><thead><tr><th>Rank</th><th>Player</th><th>Total Points</th></tr></thead><tbody>`;
-                sorted.forEach(([name, pts], i) => {
-                    let medal = i===0 ? '🥇' : i===1 ? '🥈' : i===2 ? '🥉' : '#';
-                    lbHtml += `<tr><td>${medal}</td><td style="font-weight:700;">${name}</td><td style="font-family:Orbitron;">${pts}</td></tr>`;
-                });
-                lbHtml += `</tbody></table>`;
-                leaderboardWrapper.innerHTML = lbHtml;
+                const top=[...best.values()].sort((a,b)=>b.faces-a.faces||b.points-a.points||a.duration-b.duration).slice(0,3);
+                let html='<table><thead><tr><th>Rank</th><th>Player</th><th>Faces Passed</th><th>Time Taken</th><th>Points</th></tr></thead><tbody>';
+                top.forEach((r,i)=>{ const medal=i===0?'🥇':i===1?'🥈':'🥉'; html+=`<tr><td>${medal}</td><td style="font-weight:700;">${r.player}</td><td style="color:#FFD700;">${r.faces}</td><td>${r.duration}s</td><td style="font-family:Orbitron;">${r.points}</td></tr>`; });
+                html+='</tbody></table>'; leaderboardWrapper.innerHTML=html;
             }
 
             // ─── EVENT LISTENERS ───
@@ -696,11 +771,17 @@
             btnReset.addEventListener('click', function() {
                 if (btnReset.classList.contains('hidden')) return;
                 playFallbackTone(440, 100);
-                send({ type: 'RESET_MATCH' });
+                if (gameState.phase === 'game_over') {
+                    send({ type: 'PROCEED_NEXT_PLAYER' });
+                } else {
+                    send({ type: 'RESET_MATCH' });
+                }
             });
 
-            btnLoadHistory.addEventListener('click', function() { send({ type: 'DOWNLOAD_RESULTS' }); });
-            btnLoadLeaderboard.addEventListener('click', function() { send({ type: 'DOWNLOAD_RESULTS' }); });
+            btnLoadHistory.addEventListener('click', function() { send({ type: 'DOWNLOAD_RESULTS', purpose: 'view' }); });
+            btnLoadLeaderboard.addEventListener('click', function() { send({ type: 'DOWNLOAD_RESULTS', purpose: 'view' }); });
+            btnDownloadHistory.addEventListener('click', function() { pendingCSVDownload=true; send({ type: 'DOWNLOAD_RESULTS', purpose: 'download' }); });
+            leaderboardLevelSelect.addEventListener('change', renderLeaderboard);
 
             toggleMusicBtn.addEventListener('click', function() {
                 const next = !isMusicMuted;
@@ -708,6 +789,7 @@
                 isMusicMuted = next;
                 toggleMusicBtn.textContent = isMusicMuted ? 'UNMUTE' : 'MUTE';
                 toggleMusicBtn.className = isMusicMuted ? 'settings-toggle-btn unmuted' : 'settings-toggle-btn muted';
+                syncMusicUI();
                 playFallbackTone(440,100);
             });
 
@@ -724,6 +806,8 @@
             volumeSlider.addEventListener('input', function() {
                 volumePercent = parseInt(this.value, 10) || 0;
                 volumeDisplay.textContent = volumePercent + '%';
+                backgroundMusic.volume = volumePercent / 100;
+                if (!isMusicMuted && volumePercent > 0) { const p=backgroundMusic.play(); if(p && p.catch)p.catch(()=>{}); }
                 send({ type: 'SET_VOLUME', volume: volumePercent });
                 playFallbackTone(440,100);
             });
@@ -737,6 +821,18 @@
             // ─── INIT ───
             connectWebSocket();
             resetGameUI();
+            startBackgroundMusic();
+            const resumeMusic = () => {
+                startBackgroundMusic();
+                if (!backgroundMusic.paused) {
+                    document.removeEventListener('pointerdown', resumeMusic);
+                    document.removeEventListener('keydown', resumeMusic);
+                    document.removeEventListener('touchstart', resumeMusic);
+                }
+            };
+            document.addEventListener('pointerdown', resumeMusic);
+            document.addEventListener('keydown', resumeMusic);
+            document.addEventListener('touchstart', resumeMusic);
             setTimeout(() => playerNameInput.focus(), 300);
         })();
     </script>

@@ -114,19 +114,43 @@ void setMatchCount(int count) {
   preferences.end();
 }
 
+String csvEscape(const String& value) {
+  String out = value;
+  out.replace("\"", "\"\"");
+  return String("\"") + out + String("\"");
+}
+
 void appendCSV(const String& line) {
-  File file = LittleFS.open(FILENAME_CSV, FILE_APPEND);
-  if (!file) {
-    file = LittleFS.open(FILENAME_CSV, FILE_WRITE);
-    if (file) {
-      file.println("Match ID,Player,Points,Total Faces Passed,Duration(sec),Winner,Timestamp");
-      file.close();
-      file = LittleFS.open(FILENAME_CSV, FILE_APPEND);
+  const char* header = "Match ID,Player,Level,Level Name,Points,Total Faces Passed,Duration(sec),Winner,Timestamp";
+
+  // FILE_APPEND can create a new file without giving us a chance to write the
+  // header first. Always create the header explicitly when the results file
+  // does not exist (or is empty), otherwise the browser sees the first match
+  // as the CSV header and renders no records.
+  bool needsHeader = !LittleFS.exists(FILENAME_CSV);
+  if (!needsHeader) {
+    File check = LittleFS.open(FILENAME_CSV, FILE_READ);
+    needsHeader = !check || check.size() == 0;
+    if (check) check.close();
+  }
+
+  if (needsHeader) {
+    File headerFile = LittleFS.open(FILENAME_CSV, FILE_WRITE);
+    if (headerFile) {
+      headerFile.println(header);
+      headerFile.close();
+    } else {
+      Serial.println("Could not create results.csv");
+      return;
     }
   }
+
+  File file = LittleFS.open(FILENAME_CSV, FILE_APPEND);
   if (file) {
     file.println(line);
     file.close();
+  } else {
+    Serial.println("Could not append to results.csv");
   }
 }
 
@@ -137,12 +161,16 @@ void saveMatchResult() {
   setMatchCount(matchId);
   
   int totalFacesPassed = totalFacesForLevel - milestonesLeft;
+  String levelName = (gameLevel == 1) ? "SENIOR" : (gameLevel == 2) ? "JUNIOR" : "INFANT";
   String line = String(matchId) + "," +
-                String(millis()/1000) + "," + 
-                currentPlayer.name + "," +
+                csvEscape(currentPlayer.name) + "," +
+                String(gameLevel) + "," +
+                csvEscape(levelName) + "," +
                 String(playerPoints) + "," +
-                String(totalFacesPassed) + "," + String(duration) + "," +
-                winnerStr + "," + String(millis());
+                String(totalFacesPassed) + "," +
+                String(duration) + "," +
+                csvEscape(winnerStr) + "," +
+                String(millis());
   appendCSV(line);
 
   // --- Highest Score Calculation (Persisted) ---
@@ -271,6 +299,23 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
     } else if (msgType == "RESET_MATCH") {
       resetGame();
 
+    } else if (msgType == "PROCEED_NEXT_PLAYER") {
+      // The previous result has already been saved by the time the game
+      // reaches STATE_GAME_OVER. Clear the active player and return to
+      // registration without deleting the saved history/leaderboard data.
+      if (gameState == STATE_GAME_OVER) {
+        currentPlayer.loggedIn = false;
+        currentPlayer.name = "";
+        playerPoints = 0;
+        milestonesLeft = totalFacesForLevel;
+        winnerName = "";
+        matchEnded = false;
+        prepareFaceSensorsForNewMatch();
+        gameState = STATE_IDLE;
+        broadcastEvent("next_player");
+        broadcastState();
+      }
+
     } else if (msgType == "RESTART_MATCH") {
       if (currentPlayer.loggedIn) {
         playerPoints = 0;
@@ -290,7 +335,6 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
         String csvContent = file.readString();
         file.close();
         webSocket.sendTXT(num, csvContent);
-        broadcastEvent("download_complete");
       } else {
         webSocket.sendTXT(num, "No CSV records found.");
       }
@@ -466,15 +510,17 @@ void loop() {
         gameState = STATE_GAME_OVER;
         matchEnded = true;
         winnerName = "TIME'S UP";
-        broadcastEvent("match_end", "winner", winnerName);
         saveMatchResult();
+        broadcastEvent("results_updated");
+        broadcastEvent("match_end", "winner", winnerName);
         broadcastState();
       } else if (milestonesLeft <= 0) {
         gameState = STATE_GAME_OVER;
         matchEnded = true;
         winnerName = currentPlayer.name;
-        broadcastEvent("match_end", "winner", winnerName);
         saveMatchResult();
+        broadcastEvent("results_updated");
+        broadcastEvent("match_end", "winner", winnerName);
         broadcastState();
       }
       handleGoalDetection();
