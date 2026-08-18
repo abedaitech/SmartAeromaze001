@@ -1,5 +1,5 @@
 /*
- * SMART AEROMAZE - ESP32 Firmware (Turn-Based, Multi-level)
+ * SMART AEROMAZE - ESP32 Firmware (Single‑Player Mode)
  * WebSocket-Driven, Non-Blocking Architecture
  * Includes DNS Server to redirect "AEROMAZE" to 192.168.4.1
  * 
@@ -21,7 +21,7 @@ const int facePins[8] = {34, 35, 36, 39, 32, 33, 25, 26};
 // --------------------------- GAME CONSTANTS ---------------------------
 const int MAX_CSV_RECORDS = 50;
 const char* FILENAME_CSV = "/results.csv";
-const unsigned long MATCH_DURATION_MS = 5 * 60 * 1000UL; // 5 minutes for all levels
+const unsigned long MATCH_DURATION_MS = 5 * 60 * 1000UL; // 5 minutes
 
 // --------------------------- GLOBAL STATE ---------------------------
 enum GameState {
@@ -42,23 +42,36 @@ struct Player {
   bool loggedIn = false;
 };
 
-Player player1, player2;
+Player currentPlayer;
 
-// Current Active Player & Level Config
-int currentPlayer = 1;
-int currentPlayerPoints = 0;
+// Single Player Game Data
+int playerPoints = 0;
 int totalFacesForLevel = 8; // Senior default
 int milestonesLeft = 8; 
 
-// Turn tracking for current player
-bool currentPlayerPassed[8] = {false};
+// --------------------------- IR SENSOR STATE ---------------------------
+// IR sensors are ACTIVE-LOW: HIGH = beam clear/released, LOW = beam blocked.
+// A face is counted only on a genuine HIGH -> LOW transition. This prevents a
+// continuously LOW/floating sensor from generating another face every loop.
+const unsigned long SENSOR_DEBOUNCE_MS = 50;
 
-// Per‑pin debounce timestamps
-unsigned long lastPinTriggerTime[8] = {0};
+bool sensorStableState[8] = {true, true, true, true, true, true, true, true};
+bool sensorLastRawState[8] = {true, true, true, true, true, true, true, true};
+bool sensorArmed[8] = {true, true, true, true, true, true, true, true};
+unsigned long sensorLastChangeTime[8] = {0};
 
-// Totals for Match Result
-int p1TotalPoints = 0;
-int p2TotalPoints = 0;
+// A sensor that is already blocked when a game starts is NOT counted.
+// It must first be released and then blocked again to register a face.
+void prepareFaceSensorsForNewMatch() {
+  unsigned long now = millis();
+  for (int i = 0; i < 8; i++) {
+    bool state = digitalRead(facePins[i]) == HIGH;
+    sensorStableState[i] = state;
+    sensorLastRawState[i] = state;
+    sensorLastChangeTime[i] = now;
+    sensorArmed[i] = state;
+  }
+}
 
 // Level setting
 int gameLevel = 1;
@@ -69,6 +82,9 @@ unsigned long countdownStartTime = 0;
 unsigned long gameOverStartTime = 0;
 String winnerName = "";
 bool matchEnded = false;
+bool musicMuted = false;
+bool sfxMuted = false;
+int volumePercent = 75;
 
 Preferences preferences;
 Preferences bestPref; // For Highest Score persistence
@@ -103,7 +119,7 @@ void appendCSV(const String& line) {
   if (!file) {
     file = LittleFS.open(FILENAME_CSV, FILE_WRITE);
     if (file) {
-      file.println("Match ID,Date,Time,Player 1,Player 2,Points P1,Points P2,Total Faces Passed,Duration(sec),Winner,Timestamp");
+      file.println("Match ID,Player,Points,Total Faces Passed,Duration(sec),Winner,Timestamp");
       file.close();
       file = LittleFS.open(FILENAME_CSV, FILE_APPEND);
     }
@@ -116,15 +132,15 @@ void appendCSV(const String& line) {
 
 void saveMatchResult() {
   unsigned long duration = (matchStartTime > 0) ? (millis() - matchStartTime) / 1000 : 0;
-  String winnerStr = (winnerName == "" || winnerName == "DRAW") ? "DRAW" : winnerName;
+  String winnerStr = (winnerName == "" || winnerName == "TIME'S UP") ? "TIME'S UP" : winnerName;
   int matchId = getMatchCount() + 1;
   setMatchCount(matchId);
   
-  int totalFacesPassed = (p1TotalPoints + p2TotalPoints);
+  int totalFacesPassed = totalFacesForLevel - milestonesLeft;
   String line = String(matchId) + "," +
                 String(millis()/1000) + "," + 
-                player1.name + "," + player2.name + "," +
-                String(p1TotalPoints) + "," + String(p2TotalPoints) + "," +
+                currentPlayer.name + "," +
+                String(playerPoints) + "," +
                 String(totalFacesPassed) + "," + String(duration) + "," +
                 winnerStr + "," + String(millis());
   appendCSV(line);
@@ -134,16 +150,10 @@ void saveMatchResult() {
   int bestScore = bestPref.getInt("score", 0);
   unsigned long bestTime = bestPref.getULong("time", 999999);
   
-  // Check Player 1
-  if (p1TotalPoints > bestScore || (p1TotalPoints == bestScore && duration < bestTime)) {
-    bestPref.putString("name", player1.name);
-    bestPref.putInt("score", p1TotalPoints);
-    bestPref.putULong("time", duration);
-  }
-  // Check Player 2
-  if (p2TotalPoints > bestScore || (p2TotalPoints == bestScore && duration < bestTime)) {
-    bestPref.putString("name", player2.name);
-    bestPref.putInt("score", p2TotalPoints);
+  // Single player highest score
+  if (playerPoints > bestScore || (playerPoints == bestScore && duration < bestTime)) {
+    bestPref.putString("name", currentPlayer.name);
+    bestPref.putInt("score", playerPoints);
     bestPref.putULong("time", duration);
   }
   bestPref.end();
@@ -159,26 +169,32 @@ void broadcastEvent(const String& event, const String& extraKey = "", const Stri
   webSocket.broadcastTXT(output);
 }
 
+const char* gameStateName() {
+  switch (gameState) {
+    case STATE_IDLE: return "idle";
+    case STATE_REGISTERING: return "registering";
+    case STATE_READY: return "ready";
+    case STATE_COUNTDOWN: return "countdown";
+    case STATE_PLAYING: return "playing";
+    case STATE_PAUSED: return "paused";
+    case STATE_POINT_SCORED: return "point_scored";
+    case STATE_GAME_OVER: return "game_over";
+    default: return "idle";
+  }
+}
+
 void broadcastState() {
   StaticJsonDocument<512> doc;
   doc["type"] = "state";
-  doc["phase"] = String(gameState);
+  doc["phase"] = gameStateName();
+  doc["musicMuted"] = musicMuted;
+  doc["sfxMuted"] = sfxMuted;
+  doc["volume"] = volumePercent;
   doc["level"] = gameLevel;
   doc["totalFaces"] = totalFacesForLevel;
   
-  doc["currentPlayer"] = currentPlayer;
-  
-  if (currentPlayer == 1) {
-    doc["playerName"] = player1.name;
-    doc["playerPoints"] = currentPlayerPoints;
-    doc["p1Total"] = p1TotalPoints;
-    doc["p2Total"] = p2TotalPoints;
-  } else {
-    doc["playerName"] = player2.name;
-    doc["playerPoints"] = currentPlayerPoints;
-    doc["p1Total"] = p1TotalPoints;
-    doc["p2Total"] = p2TotalPoints;
-  }
+  doc["playerName"] = currentPlayer.name;
+  doc["playerPoints"] = playerPoints;
   
   doc["milestonesLeft"] = milestonesLeft;
   
@@ -216,24 +232,12 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
     
     if (msgType == "login") {
       String name = doc["playerName"];
-      if (!player1.loggedIn) {
-        player1.name = name;
-        player1.loggedIn = true;
-        gameState = STATE_REGISTERING;
-        broadcastEvent("login_success", "player", "1");
-        if (player2.loggedIn) {
-          gameState = STATE_READY;
-          broadcastState();
-          broadcastEvent("players_ready");
-        }
-      } else if (!player2.loggedIn) {
-        player2.name = name;
-        player2.loggedIn = true;
-        gameState = STATE_READY;
-        broadcastEvent("login_success", "player", "2");
-        broadcastState();
-        broadcastEvent("players_ready");
-      }
+      currentPlayer.name = name;
+      currentPlayer.loggedIn = true;
+      gameState = STATE_READY;
+      broadcastEvent("login_success", "player", "1");
+      broadcastEvent("players_ready");
+      broadcastState();
 
     } else if (msgType == "PLAY_MATCH") {
       if (gameState == STATE_READY) {
@@ -267,6 +271,19 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
     } else if (msgType == "RESET_MATCH") {
       resetGame();
 
+    } else if (msgType == "RESTART_MATCH") {
+      if (currentPlayer.loggedIn) {
+        playerPoints = 0;
+        milestonesLeft = totalFacesForLevel;
+        winnerName = "";
+        matchEnded = false;
+        prepareFaceSensorsForNewMatch();
+        countdownStartTime = millis();
+        gameState = STATE_COUNTDOWN;
+        broadcastEvent("countdown");
+        broadcastState();
+      }
+
     } else if (msgType == "DOWNLOAD_RESULTS") {
       File file = LittleFS.open(FILENAME_CSV, FILE_READ);
       if (file) {
@@ -277,6 +294,28 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
       } else {
         webSocket.sendTXT(num, "No CSV records found.");
       }
+    } else if (msgType == "SET_MUSIC_MUTE") {
+      musicMuted = doc["muted"] | false;
+      preferences.begin("aeromaze", false);
+      preferences.putBool("musicMuted", musicMuted);
+      preferences.end();
+      broadcastState();
+
+    } else if (msgType == "SET_SFX_MUTE") {
+      sfxMuted = doc["muted"] | false;
+      preferences.begin("aeromaze", false);
+      preferences.putBool("sfxMuted", sfxMuted);
+      preferences.end();
+      broadcastState();
+
+    } else if (msgType == "SET_VOLUME") {
+      int volume = doc["volume"] | 75;
+      volumePercent = constrain(volume, 0, 100);
+      preferences.begin("aeromaze", false);
+      preferences.putInt("volume", volumePercent);
+      preferences.end();
+      broadcastState();
+
     } else if (msgType == "SETTINGS_LEVEL") {
       int level = doc["level"];
       if (level >= 1 && level <= 3) {
@@ -291,14 +330,11 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
 
         // Reset game to apply new rules
         matchEnded = false;
-        currentPlayer = 1;
-        currentPlayerPoints = 0;
-        p1TotalPoints = 0;
-        p2TotalPoints = 0;
+        playerPoints = 0;
         milestonesLeft = totalFacesForLevel;
-        for (int i=0; i<8; i++) currentPlayerPassed[i] = false;
+        prepareFaceSensorsForNewMatch();
         
-        if (player1.loggedIn && player2.loggedIn) gameState = STATE_READY;
+        if (currentPlayer.loggedIn) gameState = STATE_READY;
         else gameState = STATE_IDLE;
         
         broadcastState();
@@ -310,76 +346,73 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
 // --------------------------- GAME LOGIC FUNCTIONS ---------------------------
 void resetGame() {
   gameState = STATE_IDLE;
-  player1.loggedIn = false; player2.loggedIn = false;
-  player1.name = ""; player2.name = "";
+  currentPlayer.loggedIn = false;
+  currentPlayer.name = "";
   winnerName = "";
   matchEnded = false;
-  
-  currentPlayer = 1;
-  currentPlayerPoints = 0;
-  p1TotalPoints = 0;
-  p2TotalPoints = 0;
+  playerPoints = 0;
   milestonesLeft = totalFacesForLevel;
-  for (int i=0; i<8; i++) currentPlayerPassed[i] = false;
+  prepareFaceSensorsForNewMatch();
   
   broadcastEvent("reset");
   broadcastState();
 }
 
 void handleGoalDetection() {
-  unsigned long now = millis();
+  const unsigned long now = millis();
 
   for (int i = 0; i < totalFacesForLevel; i++) {
-    if (now - lastPinTriggerTime[i] < 200) continue; // Per-pin debounce 200ms
+    // Active-low IR output: HIGH means clear, LOW means blocked.
+    bool rawReleased = (digitalRead(facePins[i]) == HIGH);
 
-    if (!digitalRead(facePins[i])) { // Sensor triggered (active low)
-      lastPinTriggerTime[i] = now;
-      if (gameState == STATE_PLAYING && !currentPlayerPassed[i]) {
-        currentPlayerPassed[i] = true;
-        milestonesLeft--;
-        currentPlayerPoints++;
-        
-        gameState = STATE_POINT_SCORED;
-        pointFlashStartTime = now;
-        broadcastEvent("face_passed", "player", String(currentPlayer));
-        broadcastState();
-        break; // Only process one pin per loop iteration
+    // Detect raw changes and start debounce timing.
+    if (rawReleased != sensorLastRawState[i]) {
+      sensorLastRawState[i] = rawReleased;
+      sensorLastChangeTime[i] = now;
+    }
+
+    // Ignore transitions until the new level is stable.
+    if (now - sensorLastChangeTime[i] < SENSOR_DEBOUNCE_MS) continue;
+
+    if (rawReleased != sensorStableState[i]) {
+      sensorStableState[i] = rawReleased;
+
+      if (sensorStableState[i]) {
+        // Beam clear: arm the sensor for the next interruption.
+        sensorArmed[i] = true;
+      } else if (sensorArmed[i]) {
+        // Genuine HIGH -> LOW transition: one face passed.
+        sensorArmed[i] = false;
+
+        if (gameState == STATE_PLAYING && milestonesLeft > 0) {
+          milestonesLeft--;
+          playerPoints++;
+
+          gameState = STATE_POINT_SCORED;
+          pointFlashStartTime = now;
+          broadcastEvent("face_passed", "player", "1");
+          broadcastState();
+          break;
+        }
       }
     }
-  }
-}
-
-void checkPlayerTurnEnd() {
-  if (milestonesLeft == 0) {
-    if (currentPlayer == 1) {
-      p1TotalPoints = currentPlayerPoints;
-      currentPlayer = 2;
-      currentPlayerPoints = 0;
-      milestonesLeft = totalFacesForLevel;
-      for (int i=0; i<totalFacesForLevel; i++) currentPlayerPassed[i] = false;
-      broadcastEvent("turn_ended", "nextPlayer", "2");
-    } else {
-      p2TotalPoints = currentPlayerPoints;
-      gameState = STATE_GAME_OVER;
-      matchEnded = true;
-      if (p1TotalPoints > p2TotalPoints) winnerName = player1.name;
-      else if (p2TotalPoints > p1TotalPoints) winnerName = player2.name;
-      else winnerName = "DRAW";
-      broadcastEvent("match_end");
-      saveMatchResult();
-    }
-    broadcastState();
   }
 }
 
 // --------------------------- SETUP & MAIN LOOP ---------------------------
 void setup() {
   Serial.begin(115200);
+  // GPIO 34-39 are input-only and have no internal pull-up resistors.
+  // Keep INPUT and ensure each IR module provides a defined HIGH/LOW output.
   for (int i = 0; i < 8; i++) pinMode(facePins[i], INPUT);
+  prepareFaceSensorsForNewMatch();
   if (!initLittleFS()) Serial.println("LittleFS init failed!");
 
   preferences.begin("aeromaze", false);
   gameLevel = preferences.getInt("level", 1);
+  musicMuted = preferences.getBool("musicMuted", false);
+  sfxMuted = preferences.getBool("sfxMuted", false);
+  volumePercent = preferences.getInt("volume", 75);
   preferences.end();
   
   if (gameLevel == 1) totalFacesForLevel = 8;
@@ -417,30 +450,34 @@ void loop() {
         gameState = STATE_PLAYING;
         matchStartTime = now;
         matchEnded = false;
-        currentPlayer = 1;
-        currentPlayerPoints = 0;
-        p1TotalPoints = 0;
-        p2TotalPoints = 0;
+        playerPoints = 0;
         milestonesLeft = totalFacesForLevel;
-        for (int i=0; i<totalFacesForLevel; i++) currentPlayerPassed[i] = false;
         winnerName = "";
+        // Re-sample at PLAYING transition so a blocked sensor during countdown
+        // cannot be interpreted as a new face.
+        prepareFaceSensorsForNewMatch();
         broadcastEvent("match_start");
         broadcastState();
       }
       break;
     case STATE_PLAYING:
+      // Check for Timer or Milestones completion
       if (now - matchStartTime >= MATCH_DURATION_MS) {
         gameState = STATE_GAME_OVER;
         matchEnded = true;
-        if (p1TotalPoints > p2TotalPoints) winnerName = player1.name;
-        else if (p2TotalPoints > p1TotalPoints) winnerName = player2.name;
-        else winnerName = "DRAW";
-        broadcastEvent("match_end");
+        winnerName = "TIME'S UP";
+        broadcastEvent("match_end", "winner", winnerName);
+        saveMatchResult();
+        broadcastState();
+      } else if (milestonesLeft <= 0) {
+        gameState = STATE_GAME_OVER;
+        matchEnded = true;
+        winnerName = currentPlayer.name;
+        broadcastEvent("match_end", "winner", winnerName);
         saveMatchResult();
         broadcastState();
       }
       handleGoalDetection();
-      checkPlayerTurnEnd();
       break;
     case STATE_POINT_SCORED:
       if (now - pointFlashStartTime >= 1500) {

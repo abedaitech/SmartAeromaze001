@@ -9,25 +9,64 @@
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 
     <style>
+        /* ── FULLSCREEN & GLASSMORPHISM ── */
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
+        html, body {
+            overflow: hidden;
+            height: 100dvh;
+            width: 100vw;
             font-family: 'Rajdhani', sans-serif;
             background-color: #0a0e1a;
             background-image: url('/background-aeromaze-game.jpg');
-            background-size: cover; background-position: center; background-attachment: fixed;
-            min-height: 100dvh; display: flex; align-items: center; justify-content: center; color: #fff; padding: 20px;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            padding: 0;
         }
-        body::before {
-            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: linear-gradient(135deg, rgba(13, 27, 42, 0.6), rgba(20, 50, 80, 0.4));
-            backdrop-filter: blur(4px); z-index: 0; pointer-events: none;
-        }
-        .dashboard-container { position: relative; z-index: 1; display: flex; gap: 25px; width: 100%; max-width: 1200px; height: 90dvh; align-items: stretch; }
         
-        .sidebar {
-            background: rgba(22, 40, 62, 0.85); backdrop-filter: blur(20px); border-radius: 24px; padding: 30px 20px;
-            width: 260px; min-width: 200px; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,0.08);
+        body::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 27, 42, 0.2); 
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .dashboard-container {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            gap: 12px;
+            width: 100vw;
+            height: 100dvh;
+            max-width: 100%;
+            align-items: stretch;
+            padding: 0;
+        }
+        
+        /* ── Glassmorphism Panels ── */
+        .sidebar, .top-bar, .game-card, .registration-card, .data-table-container, .settings-card {
+            background: rgba(22, 40, 62, 0.55);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255,255,255,0.08);
             box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+
+        .sidebar {
+            border-radius: 0 24px 24px 0;
+            padding: 30px 20px;
+            width: 260px;
+            min-width: 200px;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
         }
         .sidebar .nav-item {
             display: flex; align-items: center; gap: 15px; padding: 14px 18px; margin-bottom: 10px; border-radius: 14px;
@@ -38,12 +77,18 @@
         .sidebar .nav-icon { font-size: 1.4rem; filter: grayscale(100%) opacity(0.7); }
         .sidebar .nav-item.active .nav-icon { filter: grayscale(100%) opacity(1); }
 
-        .main-area { flex: 1; display: flex; flex-direction: column; gap: 20px; }
+        .main-area { 
+            flex: 1; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 12px;
+            padding: 0;
+            height: 100dvh;
+        }
 
         .top-bar {
-            background: rgba(22, 40, 62, 0.85); backdrop-filter: blur(20px); border-radius: 24px; padding: 15px 25px;
-            display: flex; justify-content: space-between; align-items: center; border: 1px solid rgba(255,255,255,0.08);
-            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            border-radius: 24px; padding: 15px 25px;
+            display: flex; justify-content: space-between; align-items: center;
         }
         .top-bar .user-profile { display: flex; align-items: center; gap: 15px; }
         .top-bar .avatar {
@@ -61,19 +106,24 @@
         .top-bar .top-highscore .label { font-size: 0.75rem; text-transform: uppercase; color: rgba(255,255,255,0.6); letter-spacing: 2px; }
         .top-bar .top-highscore .value { font-family: 'Orbitron'; font-size: 1.2rem; font-weight: 700; color: #FFD700; text-shadow: 0 0 15px rgba(255, 215, 0, 0.4); }
 
-        /* Views Container */
-        .views-container { flex: 1; position: relative; overflow-y: auto; padding-bottom: 10px; }
+        .views-container { 
+            flex: 1; 
+            position: relative; 
+            overflow: hidden;
+            height: 100%;
+        }
         .view { display: none; animation: fadeUp 0.4s ease; height: 100%; }
         .view.active { display: block; }
         @keyframes fadeUp { 0% { opacity: 0; transform: translateY(15px); } 100% { opacity: 1; transform: translateY(0); } }
         .hidden { display: none !important; }
 
-        /* Game Card */
         .game-card {
-            position: relative; z-index: 2; /* Ensures clickability above the background */
-            background: rgba(22, 40, 62, 0.85); backdrop-filter: blur(20px); border-radius: 24px; padding: 25px 30px;
-            display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-            gap: 20px; height: 100%;
+            position: relative; 
+            border-radius: 24px; 
+            padding: 25px 30px 35px 30px;
+            display: flex; flex-direction: column;
+            height: 100%;
+            gap: 15px;
         }
         .card-header { display: flex; justify-content: space-between; align-items: center; }
         .card-header .level-tag { font-family: 'Orbitron'; font-size: 1.4rem; font-weight: 700; }
@@ -88,54 +138,47 @@
         .banner .small-text { font-size: 1rem; font-weight: 700; opacity: 0.9; margin-top: 4px; }
         .bottom-row { display: flex; gap: 20px; margin-top: 5px; }
         .bottom-box { flex: 1; background: rgba(255,255,255,0.05); border-radius: 18px; padding: 20px; border: 1px solid rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 10px; }
-        .progress-box { justify-content: center; }
+        .progress-box { justify-content: center; width: 100%; } 
         .progress-box .plabel { font-weight: 700; font-size: 1.1rem; }
         .progress-track { width: 100%; height: 14px; background: rgba(255,255,255,0.15); border-radius: 30px; overflow: hidden; position: relative; }
         .progress-fill { height: 100%; background: linear-gradient(90deg, #f4d03f, #f1c40f); border-radius: 30px; transition: width 0.4s ease; }
         .progress-stats { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.9rem; color: #fff; }
-        .turn-box { align-items: center; justify-content: center; }
-        .turn-box .turn-icon-wrap { width: 80px; height: 80px; background: rgba(255,255,255,0.05); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.8rem; border: 2px solid rgba(255,255,255,0.1); }
-        .turn-box .turn-label { font-weight: 700; font-size: 1.2rem; text-align: center; color: rgba(255,255,255,0.8); }
-        .turn-box .turn-label span { color: #fff; font-family: 'Orbitron'; font-size: 1.4rem; }
 
-        /* FIX: Centered and pushed to bottom */
         .controls-home {
             display: flex;
             gap: 15px;
-            margin-top: auto; /* Pushes buttons to the bottom of the card */
+            margin-top: auto;
             flex-wrap: wrap;
             justify-content: center;
-            padding-bottom: 10px;
             padding-top: 15px;
-            z-index: 5;
+            position: relative;
+            z-index: 10;
+            pointer-events: auto;
         }
         .controls-home .btn {
             padding: 12px 32px; border-radius: 40px; border: none; font-weight: 700; text-transform: uppercase;
             font-family: 'Rajdhani', sans-serif; cursor: pointer; transition: 0.15s; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
-            font-size: 0.9rem; letter-spacing: 1px;
+            font-size: 0.9rem; letter-spacing: 1px; pointer-events: auto; position: relative; z-index: 20;
         }
         .btn-play { background: linear-gradient(135deg, #0B6EFF, #39A0FF); color: #fff; }
         .btn-play:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
         .btn-reset { background: linear-gradient(135deg, #D62828, #FF4B4B); color: #fff; }
         .btn-reset.hidden { display: none; }
 
-        /* Registration */
-        .registration-card { max-width: 450px; margin: 0 auto; background: rgba(10, 14, 26, 0.8); backdrop-filter: blur(12px); padding: 40px; border-radius: 24px; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+        .registration-card { max-width: 450px; margin: 0 auto; border-radius: 24px; padding: 40px; }
         .registration-card input { width: 100%; padding: 14px 18px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; color: #fff; font-size: 1rem; outline: none; transition: 0.25s; margin-bottom: 15px; font-family: 'Rajdhani', sans-serif; }
         .registration-card input:focus { border-color: #0B6EFF; box-shadow: 0 0 20px rgba(11,110,255,0.1); }
         .registration-card .btn-login { width: 100%; padding: 16px; border: none; border-radius: 16px; font-size: 1rem; font-weight: 700; text-transform: uppercase; background: linear-gradient(135deg, #0B6EFF, #39A0FF); color: #fff; cursor: pointer; font-family: 'Rajdhani', sans-serif; box-shadow: 0 8px 24px rgba(11, 110, 255, 0.3); }
         .registration-card .btn-login:disabled { opacity: 0.5; cursor: not-allowed; }
 
-        /* History & Leaderboard */
-        .data-table-container { background: rgba(10, 14, 26, 0.8); backdrop-filter: blur(12px); border-radius: 24px; padding: 25px; border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 4px 20px rgba(0,0,0,0.4); overflow-x: auto; }
+        .data-table-container { border-radius: 24px; padding: 25px; overflow: auto; max-height: 100%; }
         table { width: 100%; border-collapse: collapse; color: #fff; }
         th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.95rem; }
         th { color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
         tr:hover { background: rgba(255,255,255,0.03); }
         .btn-load-data { background: linear-gradient(135deg, #0B6EFF, #39A0FF); color: #fff; padding: 10px 25px; border: none; border-radius: 30px; font-weight: 700; cursor: pointer; margin-bottom: 20px; font-family: 'Rajdhani', sans-serif; }
 
-        /* Settings */
-        .settings-card { max-width: 500px; margin: 0 auto; background: rgba(10, 14, 26, 0.8); backdrop-filter: blur(12px); padding: 30px; border-radius: 24px; border: 1px solid rgba(255,255,255,0.05); box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+        .settings-card { max-width: 500px; margin: 0 auto; border-radius: 24px; padding: 30px; }
         .settings-option { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
         .settings-option:last-child { border-bottom: none; }
         .settings-toggle-btn { padding: 8px 20px; border-radius: 30px; border: none; font-weight: 700; text-transform: uppercase; cursor: pointer; font-family: 'Rajdhani', sans-serif; }
@@ -144,7 +187,6 @@
         .settings-select { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 8px 12px; font-family: 'Rajdhani', sans-serif; font-weight: 700; outline: none; }
         .settings-select option { background: #0a0e1a; }
 
-        /* Overlays */
         .face-passed-popup { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 10002; opacity: 0; transition: opacity 0.1s ease; }
         .face-passed-popup.active { opacity: 1; transition: opacity 0.05s; }
         .face-passed-popup .popup-text { font-family: 'Orbitron'; font-size: clamp(4rem, 15vw, 10rem); font-weight: 700; color: #fff; text-shadow: 0 0 60px rgba(255, 215, 0, 0.8); background: radial-gradient(circle, rgba(255,215,0,0.2), transparent 70%); padding: 40px 80px; border-radius: 60px; }
@@ -153,9 +195,9 @@
         .winner-popup.hidden { display: none !important; }
 
         @media (max-width: 900px) {
-            .dashboard-container { flex-direction: column; height: auto; gap: 15px; }
-            .sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; padding: 15px; justify-content: center; gap: 5px; }
-            .sidebar .nav-item { margin: 0; padding: 8px 14px; font-size: 0.8rem; }
+            .dashboard-container { flex-direction: column; height: auto; gap: 12px; }
+            .sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; padding: 15px; justify-content: center; gap: 5px; border-radius: 0; height: auto; min-width: 0; }
+            .main-area { padding: 0 12px 12px 12px; height: auto; }
             .banners-row, .bottom-row { flex-direction: column; }
             .top-bar { flex-wrap: wrap; gap: 10px; justify-content: center; }
         }
@@ -164,7 +206,6 @@
             .banner .big-text { font-size: 2rem; }
             .stars-row .star { font-size: 1.6rem; }
             .top-bar .username { font-size: 0.9rem; }
-            .turn-box .turn-icon-wrap { width: 50px; height: 50px; font-size: 1.8rem; }
             .controls-home .btn { padding: 8px 20px; font-size: 0.8rem; }
         }
     </style>
@@ -186,8 +227,8 @@
         <div class="main-area">
             <div class="top-bar">
                 <div class="user-profile">
-                    <div class="avatar" id="avatarLetter">P1</div>
-                    <div class="username" id="displayPlayerName">Player 1</div>
+                    <div class="avatar" id="avatarLetter">P</div>
+                    <div class="username" id="displayPlayerName">Player</div>
                 </div>
                 <div class="stats-group">
                     <div class="stat-item"><span class="stat-icon">🏆</span><span class="stat-num" id="displayPoints">0</span></div>
@@ -199,9 +240,7 @@
                 </div>
             </div>
 
-            <!-- VIEWS CONTAINER -->
             <div class="views-container">
-                
                 <!-- HOME VIEW -->
                 <div id="view-home" class="view active">
                     <div class="game-card">
@@ -224,19 +263,13 @@
                             <div class="bottom-box progress-box">
                                 <div class="plabel">Progress</div>
                                 <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
-                                <!-- FIX: Updated progress labels to 0%, 50%, 100% -->
                                 <div class="progress-stats">
                                     <span id="progressStatLeft">0%</span>
                                     <span id="progressStatCenter">50%</span>
                                     <span id="progressStatRight">100%</span>
                                 </div>
                             </div>
-                            <div class="bottom-box turn-box">
-                                <div class="turn-icon-wrap">▶</div>
-                                <div class="turn-label">TURN <span id="turnNumber">1</span><br><span style="font-size:0.9rem;opacity:0.6;">Player 1</span></div>
-                            </div>
                         </div>
-                        <!-- Added Play and Reset buttons inside the game card -->
                         <div class="controls-home">
                             <button class="btn btn-play" id="btnPlay">▶ PLAY</button>
                             <button class="btn btn-reset hidden" id="btnReset">⟳ Reset</button>
@@ -244,21 +277,15 @@
                     </div>
                 </div>
 
-                <!-- REGISTRATION VIEW -->
+                <!-- REGISTRATION VIEW (Single Player) -->
                 <div id="view-registration" class="view">
                     <div class="registration-card">
                         <h1 style="font-family: 'Orbitron'; margin-bottom: 20px; text-align: center; font-size: 1.6rem; letter-spacing: 2px;">PLAYER REGISTRATION</h1>
                         <div id="regStage1">
-                            <label style="text-transform:uppercase; font-size:0.8rem; opacity:0.5;">Player 1 Name</label>
-                            <input type="text" id="playerNameInput1" placeholder="Enter Player 1 name" maxlength="20" />
-                            <button class="btn-login" id="loginBtn1">Player 1 Login</button>
+                            <label style="text-transform:uppercase; font-size:0.8rem; opacity:0.5;">Enter Your Name</label>
+                            <input type="text" id="playerNameInput" placeholder="Enter your name" maxlength="20" />
+                            <button class="btn-login" id="loginBtn">START GAME</button>
                             <div id="loginError" class="login-error hidden" style="color:#ff6b6b; margin-top:10px;">Invalid registration!</div>
-                        </div>
-                        <div id="regStage2" class="hidden" style="margin-top: 20px;">
-                            <label style="text-transform:uppercase; font-size:0.8rem; opacity:0.5;">Player 2 Name</label>
-                            <input type="text" id="playerNameInput2" placeholder="Enter Player 2 name" maxlength="20" />
-                            <button class="btn-login" id="loginBtn2">Player 2 Login</button>
-                            <div id="loginError2" class="login-error hidden" style="color:#ff6b6b; margin-top:10px;">Invalid registration!</div>
                         </div>
                     </div>
                 </div>
@@ -322,21 +349,17 @@
         (function() {
             'use strict';
 
-            // ─── GLOBAL STATE ───
+            // ─── SINGLE PLAYER STATE ───
             let gameState = {
                 phase: 'idle',
-                player1: { points: 0, name: 'Player 1' },
-                player2: { points: 0, name: 'Player 2' },
+                playerName: '',
+                playerPoints: 0,
                 timer: 300,
                 winner: null,
                 matchEnded: false,
                 milestonesLeft: 8,
                 level: 1,
                 totalFaces: 8,
-                currentPlayer: 1,
-                playerPoints: 0,
-                p1Total: 0,
-                p2Total: 0,
                 bestPlayer: '',
                 bestScore: 0
             };
@@ -344,6 +367,10 @@
             const wsUrl = 'ws://' + window.location.hostname + ':81/ws';
             let ws = null;
             let reconnectTimer = null;
+            let pendingMessages = [];
+            let isMusicMuted = false;
+            let isSfxMuted = false;
+            let volumePercent = 75;
 
             // ─── UI ELEMENTS ───
             const displayPlayerName = document.getElementById('displayPlayerName');
@@ -355,7 +382,6 @@
             const facesPassedBig = document.getElementById('facesPassedBig');
             const milestoneLeftBig = document.getElementById('milestoneLeftBig');
             const progressFill = document.getElementById('progressFill');
-            const turnNumber = document.getElementById('turnNumber');
             const starsRow = document.getElementById('starsRow');
             const highestScoreDisplay = document.getElementById('highestScoreDisplay');
             const winnerPopup = document.getElementById('winnerPopup');
@@ -368,13 +394,9 @@
             
             // Registration
             const regStage1 = document.getElementById('regStage1');
-            const regStage2 = document.getElementById('regStage2');
-            const playerNameInput1 = document.getElementById('playerNameInput1');
-            const playerNameInput2 = document.getElementById('playerNameInput2');
-            const loginBtn1 = document.getElementById('loginBtn1');
-            const loginBtn2 = document.getElementById('loginBtn2');
+            const playerNameInput = document.getElementById('playerNameInput');
+            const loginBtn = document.getElementById('loginBtn');
             const loginError = document.getElementById('loginError');
-            const loginError2 = document.getElementById('loginError2');
             
             // Settings
             const toggleMusicBtn = document.getElementById('toggleMusicBtn');
@@ -419,11 +441,12 @@
 
             // ─── AUDIO ───
             function playFallbackTone(freq, duration) {
+                if (isSfxMuted || volumePercent <= 0) return;
                 try {
                     const ctx = new (window.AudioContext || window.webkitAudioContext)();
                     const osc = ctx.createOscillator(); const gain = ctx.createGain();
                     osc.type = 'sine'; osc.frequency.value = freq;
-                    gain.gain.setValueAtTime(0.5, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.5 * (volumePercent / 100), ctx.currentTime);
                     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration/1000);
                     osc.connect(gain); gain.connect(ctx.destination);
                     osc.start(); osc.stop(ctx.currentTime + duration/1000);
@@ -433,7 +456,11 @@
             // ─── WEBSOCKET ───
             function connectWebSocket() {
                 try { ws = new WebSocket(wsUrl); } catch(e) { scheduleReconnect(); return; }
-                ws.onopen = function() { };
+                ws.onopen = function() {
+                    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+                    const queued = pendingMessages.splice(0);
+                    queued.forEach(obj => { try { ws.send(JSON.stringify(obj)); } catch(e) { pendingMessages.unshift(obj); } });
+                };
                 ws.onmessage = function(e) {
                     try {
                         const msg = JSON.parse(e.data);
@@ -453,12 +480,19 @@
                 reconnectTimer = setTimeout(() => { connectWebSocket(); }, 2000);
             }
 
-            function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(obj)); } }
+            function send(obj) {
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    try { ws.send(JSON.stringify(obj)); return true; } catch(e) {}
+                }
+                // Never silently discard a command while the socket is reconnecting.
+                if (pendingMessages.length < 25) pendingMessages.push(obj);
+                return false;
+            }
 
             // ─── UI UPDATE ───
             function updateUI() {
                 const s = gameState;
-                const pName = s.playerName || 'Player ' + s.currentPlayer;
+                const pName = s.playerName || 'Player';
                 displayPlayerName.textContent = pName;
                 avatarLetter.textContent = pName.substring(0, 2).toUpperCase();
                 
@@ -476,7 +510,6 @@
 
                 const pct = s.totalFaces > 0 ? (passed / s.totalFaces) * 100 : 0;
                 progressFill.style.width = pct + '%';
-                turnNumber.textContent = s.currentPlayer;
 
                 let starsHtml = '';
                 for(let i=0; i<s.totalFaces; i++) {
@@ -484,8 +517,6 @@
                     starsHtml += `<span class="star ${filled ? 'filled' : ''}">${filled ? '★' : '☆'}</span>`;
                 }
                 starsRow.innerHTML = starsHtml;
-
-                // Progress labels are now static 0%, 50%, 100% in HTML, so no updates needed here.
 
                 if(s.bestPlayer && s.bestScore > 0) {
                     highestScoreDisplay.textContent = s.bestPlayer + " | " + s.bestScore + " pts";
@@ -510,6 +541,11 @@
                 } else {
                     btnPlay.disabled = !canPlay; btnPlay.textContent = '▶ PLAY'; btnReset.classList.add('hidden');
                 }
+
+                // Safety override: If phase is ready or idle, ensure the button is completely unlocked
+                if (s.phase === 'ready' || s.phase === 'idle') {
+                    btnPlay.disabled = false;
+                }
             }
 
             // ─── MESSAGE HANDLER ───
@@ -522,13 +558,11 @@
                             facePassedPopup.classList.add('active');
                             facePassedTimeout = setTimeout(() => { facePassedPopup.classList.remove('active'); }, 1500);
                             break;
-                        case 'turn_ended':
-                            playFallbackTone(880, 200);
-                            break;
                         case 'match_end':
+                            if (msg.winner) gameState.winner = msg.winner;
                             playFallbackTone(600, 400);
                             if(winTimeout) clearTimeout(winTimeout);
-                            if(msg.winner === 'draw') winnerText.textContent = 'DRAW';
+                            if(msg.winner === 'draw' || msg.winner === 'TIME\'S UP') winnerText.textContent = 'TIME\'S UP';
                             else winnerText.textContent = msg.winner + ' WON';
                             winnerPopup.classList.remove('hidden');
                             winTimeout = setTimeout(() => { winnerPopup.classList.add('hidden'); }, 10000);
@@ -536,31 +570,23 @@
                         case 'match_start': playFallbackTone(880, 200); break;
                         case 'reset': resetGameUI(); break;
                         case 'login_success':
-                            const player = msg.player;
-                            if (player === '1') {
-                                // Show Registration view, focus Player 2 input
-                                activateView('registration');
-                                regStage1.classList.add('hidden');
-                                regStage2.classList.remove('hidden');
-                                playerNameInput2.value = '';
-                                playerNameInput2.focus();
-                                loginBtn2.disabled = false;
-                            } else if (player === '2') {
-                                // Show Home view
-                                activateView('home');
-                            }
+                            // Force "ready" state and unlock Play button immediately
+                            gameState.phase = 'ready';
+                            activateView('home');
+                            updateUI();
                             break;
                         case 'players_ready':
-                            // Ensure we are on Home view
+                            gameState.phase = 'ready';
                             activateView('home');
+                            updateUI();
                             break;
                     }
                 }
 
                 if (msg.type === 'state') {
                     const s = msg;
-                    gameState.player1.points = s.player1 ? s.player1.points : 0;
-                    gameState.player2.points = s.player2 ? s.player2.points : 0;
+                    gameState.playerPoints = s.playerPoints || 0;
+                    gameState.playerName = s.playerName || '';
                     
                     gameState.phase = s.phase || 'idle';
                     gameState.timer = s.timer || 0;
@@ -569,13 +595,17 @@
                     gameState.milestonesLeft = s.milestonesLeft !== undefined ? s.milestonesLeft : 8;
                     gameState.level = s.level || 1;
                     gameState.totalFaces = s.totalFaces || 8;
-                    gameState.currentPlayer = s.currentPlayer || 1;
-                    gameState.playerPoints = s.playerPoints || 0;
-                    gameState.p1Total = s.p1Total || 0;
-                    gameState.p2Total = s.p2Total || 0;
-                    gameState.playerName = s.playerName || '';
                     gameState.bestPlayer = s.bestPlayer || '';
                     gameState.bestScore = s.bestScore || 0;
+                    if (typeof s.musicMuted === 'boolean') isMusicMuted = s.musicMuted;
+                    if (typeof s.sfxMuted === 'boolean') isSfxMuted = s.sfxMuted;
+                    if (typeof s.volume === 'number') volumePercent = Math.max(0, Math.min(100, s.volume));
+                    toggleMusicBtn.textContent = isMusicMuted ? 'UNMUTE' : 'MUTE';
+                    toggleMusicBtn.className = isMusicMuted ? 'settings-toggle-btn unmuted' : 'settings-toggle-btn muted';
+                    toggleSfxBtn.textContent = isSfxMuted ? 'UNMUTE' : 'MUTE';
+                    toggleSfxBtn.className = isSfxMuted ? 'settings-toggle-btn unmuted' : 'settings-toggle-btn muted';
+                    volumeSlider.value = volumePercent;
+                    volumeDisplay.textContent = volumePercent + '%';
                     updateUI();
                 }
             }
@@ -583,19 +613,23 @@
             // ─── RESET UI ───
             function resetGameUI() {
                 gameState = { 
-                    phase: 'idle', player1: { points: 0, name: 'Player 1' }, player2: { points: 0, name: 'Player 2' },
-                    timer: 300, winner: null, matchEnded: false, milestonesLeft: 8, level: 1, totalFaces: 8,
-                    currentPlayer: 1, playerPoints: 0, p1Total: 0, p2Total: 0, bestPlayer: '', bestScore: 0
+                    phase: 'idle',
+                    playerName: '',
+                    playerPoints: 0,
+                    timer: 300,
+                    winner: null,
+                    matchEnded: false,
+                    milestonesLeft: 8,
+                    level: 1,
+                    totalFaces: 8,
+                    bestPlayer: '',
+                    bestScore: 0
                 };
                 // Reset registration forms
                 regStage1.classList.remove('hidden');
-                regStage2.classList.add('hidden');
-                playerNameInput1.value = '';
-                playerNameInput2.value = '';
-                loginBtn1.disabled = false;
-                loginBtn2.disabled = false;
+                playerNameInput.value = '';
+                loginBtn.disabled = false;
                 winnerPopup.classList.add('hidden');
-                // Switch to Registration tab
                 activateView('registration');
                 updateUI();
             }
@@ -611,15 +645,19 @@
                     headers.forEach((h,i) => obj[h.trim()] = vals[i] || '');
                     return obj;
                 });
-                let html = `<table><thead><tr><th>Match</th><th>P1</th><th>P2</th><th>P1 Pts</th><th>P2 Pts</th><th>Winner</th></tr></thead><tbody>`;
+                let html = `<table><thead><tr><th>Match</th><th>Player</th><th>Points</th><th>Faces</th><th>Winner</th><th>Duration</th></tr></thead><tbody>`;
                 data.reverse().forEach(row => {
-                    html += `<tr><td>${row['Match ID']}</td><td>${row['Player 1']}</td><td>${row['Player 2']}</td><td style="color:#0B6EFF;font-weight:700;">${row['Points P1']}</td><td style="color:#D62828;font-weight:700;">${row['Points P2']}</td><td style="font-weight:700;">${row['Winner']}</td></tr>`;
+                    html += `<tr><td>${row['Match ID']}</td><td>${row['Player']}</td><td style="color:#0B6EFF;font-weight:700;">${row['Points']}</td><td style="color:#FFD700;">${row['Total Faces Passed']}</td><td style="font-weight:700;">${row['Winner']}</td><td>${row['Duration(sec)']}s</td></tr>`;
                 });
                 html += `</tbody></table>`;
                 historyWrapper.innerHTML = html;
-                // Parse leaderboard
+                
                 let ptsMap = {};
-                data.forEach(r => { let p1 = r['Player 1'], p1p = parseInt(r['Points P1'])||0; let p2 = r['Player 2'], p2p = parseInt(r['Points P2'])||0; ptsMap[p1] = (ptsMap[p1]||0) + p1p; ptsMap[p2] = (ptsMap[p2]||0) + p2p; });
+                data.forEach(r => { 
+                    let p = r['Player']; 
+                    let pts = parseInt(r['Points'])||0; 
+                    ptsMap[p] = (ptsMap[p]||0) + pts; 
+                });
                 let sorted = Object.entries(ptsMap).sort((a,b) => b[1] - a[1]);
                 if(sorted.length === 0) { leaderboardWrapper.innerHTML = '<p style="color:rgba(255,255,255,0.5);">No data available.</p>'; return; }
                 let lbHtml = `<table><thead><tr><th>Rank</th><th>Player</th><th>Total Points</th></tr></thead><tbody>`;
@@ -632,21 +670,12 @@
             }
 
             // ─── EVENT LISTENERS ───
-            loginBtn1.addEventListener('click', function(e) {
+            loginBtn.addEventListener('click', function(e) {
                 e.preventDefault();
-                const name = playerNameInput1.value.trim();
-                if (!name) { loginError.textContent = 'Please enter Player 1 name'; loginError.classList.remove('hidden'); return; }
+                const name = playerNameInput.value.trim();
+                if (!name) { loginError.textContent = 'Please enter your name'; loginError.classList.remove('hidden'); return; }
                 loginError.classList.add('hidden');
-                loginBtn1.disabled = true;
-                send({ type: 'login', playerName: name });
-            });
-
-            loginBtn2.addEventListener('click', function(e) {
-                e.preventDefault();
-                const name = playerNameInput2.value.trim();
-                if (!name) { loginError2.textContent = 'Please enter Player 2 name'; loginError2.classList.remove('hidden'); return; }
-                loginError2.classList.add('hidden');
-                loginBtn2.disabled = true;
+                loginBtn.disabled = true;
                 send({ type: 'login', playerName: name });
             });
 
@@ -654,8 +683,7 @@
                 if (btnPlay.disabled) return;
                 playFallbackTone(440, 100);
                 if (gameState.phase === 'game_over') {
-                    send({ type: 'RESET_MATCH' });
-                    setTimeout(() => send({ type: 'PLAY_MATCH' }), 300);
+                    send({ type: 'RESTART_MATCH' });
                 } else if (gameState.phase === 'playing' || gameState.phase === 'point_scored') {
                     send({ type: 'PAUSE_MATCH' });
                 } else if (gameState.phase === 'paused') {
@@ -675,22 +703,28 @@
             btnLoadLeaderboard.addEventListener('click', function() { send({ type: 'DOWNLOAD_RESULTS' }); });
 
             toggleMusicBtn.addEventListener('click', function() {
-                isMusicMuted = !isMusicMuted;
+                const next = !isMusicMuted;
+                send({ type: 'SET_MUSIC_MUTE', muted: next });
+                isMusicMuted = next;
                 toggleMusicBtn.textContent = isMusicMuted ? 'UNMUTE' : 'MUTE';
                 toggleMusicBtn.className = isMusicMuted ? 'settings-toggle-btn unmuted' : 'settings-toggle-btn muted';
                 playFallbackTone(440,100);
             });
 
             toggleSfxBtn.addEventListener('click', function() {
-                isSfxMuted = !isSfxMuted;
+                const next = !isSfxMuted;
+                // Send before applying locally so a reconnecting socket cannot silently lose the command.
+                send({ type: 'SET_SFX_MUTE', muted: next });
+                isSfxMuted = next;
                 toggleSfxBtn.textContent = isSfxMuted ? 'UNMUTE' : 'MUTE';
                 toggleSfxBtn.className = isSfxMuted ? 'settings-toggle-btn unmuted' : 'settings-toggle-btn muted';
-                playFallbackTone(440,100);
+                if (!isSfxMuted) playFallbackTone(440,100);
             });
 
             volumeSlider.addEventListener('input', function() {
-                const vol = parseInt(this.value)/100;
-                volumeDisplay.textContent = Math.round(vol*100)+'%';
+                volumePercent = parseInt(this.value, 10) || 0;
+                volumeDisplay.textContent = volumePercent + '%';
+                send({ type: 'SET_VOLUME', volume: volumePercent });
                 playFallbackTone(440,100);
             });
 
@@ -703,10 +737,7 @@
             // ─── INIT ───
             connectWebSocket();
             resetGameUI();
-
-            // Ensure Registration tab is shown initially (though resetGameUI sets it)
-            // Also focus Player 1 input
-            setTimeout(() => playerNameInput1.focus(), 300);
+            setTimeout(() => playerNameInput.focus(), 300);
         })();
     </script>
 </body>
